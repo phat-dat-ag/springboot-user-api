@@ -4,16 +4,20 @@ import com.hospitalmanagement.user.common.controller.BaseController;
 import com.hospitalmanagement.user.common.response.APIResponse;
 import com.hospitalmanagement.user.dto.UserDTO;
 import com.hospitalmanagement.user.dto.request.UpdateUserActivationRequest;
+import com.hospitalmanagement.user.dto.request.UpdateUserRoleRequest;
 import com.hospitalmanagement.user.dto.response.PageResponse;
 import com.hospitalmanagement.user.dto.response.UserResponse;
 import com.hospitalmanagement.user.service.UserManagementService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -34,6 +38,9 @@ public class UserManagementController extends BaseController {
 
     @GetMapping
     public ResponseEntity<@NonNull APIResponse<PageResponse<UserDTO>>> getAllUsers(
+            @AuthenticationPrincipal
+            Jwt jwt,
+
             @RequestParam(defaultValue = "0")
             @Min(value = 0, message = "Page must be greater than or equal to 0")
             int page,
@@ -47,11 +54,15 @@ public class UserManagementController extends BaseController {
             boolean isActivated,
 
             @RequestParam(required = false)
+            @Size(max = 100)
             String usernamePattern,
 
             @RequestParam(required = false)
+            @Size(max = 100)
             String emailPattern
     ) {
+        userManagementService.requireActiveAdministrator(UUID.fromString(jwt.getSubject()));
+
         return success(userManagementService.getAllUsers(
                 page,
                 size,
@@ -63,9 +74,14 @@ public class UserManagementController extends BaseController {
 
     @GetMapping("/{id}")
     public ResponseEntity<@NonNull APIResponse<UserResponse>> getUser(
+            @AuthenticationPrincipal
+            Jwt jwt,
+
             @PathVariable
             UUID id
     ) {
+        userManagementService.requireActiveAdministrator(UUID.fromString(jwt.getSubject()));
+
         log.debug("User lookup requested");
 
         UserResponse response = userManagementService.getUser(id);
@@ -77,6 +93,9 @@ public class UserManagementController extends BaseController {
 
     @PatchMapping("{id}/activation")
     public ResponseEntity<@NonNull APIResponse<Void>> updateUserActivation(
+            @AuthenticationPrincipal
+            Jwt jwt,
+
             @PathVariable
             UUID id,
 
@@ -84,6 +103,8 @@ public class UserManagementController extends BaseController {
             @RequestBody
             UpdateUserActivationRequest updateUserActivationRequest
     ) {
+        userManagementService.requireActiveAdministrator(UUID.fromString(jwt.getSubject()));
+
         log.debug("User activation update requested");
 
         userManagementService.updateUserActivation(id, updateUserActivationRequest.isActivated());
@@ -91,5 +112,27 @@ public class UserManagementController extends BaseController {
         log.debug("User activation update completed");
 
         return successWithoutContent();
+    }
+
+    @PatchMapping("/{id}/role")
+    public ResponseEntity<@NonNull APIResponse<UserResponse>> updateRole(
+            @AuthenticationPrincipal
+            Jwt jwt,
+
+            @PathVariable
+            UUID id,
+
+            @Valid
+            @RequestBody
+            UpdateUserRoleRequest request
+    ) {
+        UserResponse response = userManagementService.updateRole(
+                UUID.fromString(jwt.getSubject()),
+                id,
+                request.role(),
+                request.expectedRole()
+        );
+
+        return success(response);
     }
 }

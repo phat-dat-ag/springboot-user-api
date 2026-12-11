@@ -16,6 +16,11 @@ public record RegisterAccountRequest(
 
         @NotBlank(message = "password id required")
         @Size(min = 8, max = 50, message = "password should have from 8 to 50 characters")
-        String password
+        String password,
+
+        Boolean staffApplication
 ) {
+    public RegisterAccountRequest(String username, String email, String password) {
+        this(username, email, password, false);
+    }
 }

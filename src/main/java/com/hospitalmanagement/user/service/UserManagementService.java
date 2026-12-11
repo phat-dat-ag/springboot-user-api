@@ -21,4 +21,8 @@ public interface UserManagementService {
     InternalUserResponse getInternalUser(UUID uuid);
 
     void updateUserActivation(UUID uuid, boolean newActivationStatus);
+
+    void requireActiveAdministrator(UUID actor);
+
+    UserResponse updateRole(UUID actor, UUID id, short role, short expectedRole);
 }

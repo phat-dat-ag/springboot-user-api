@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,6 +25,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.core.authority.AuthorityUtils.createAuthorityList;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
@@ -119,12 +121,47 @@ class InternalUserControllerTest {
 
     @Test
     void externalAdminEndpointRetainsResponseEnvelope() throws Exception {
+        UUID actor = UUID.randomUUID();
+        User administrator = user();
+        administrator.setRole((short) 5);
+        given(users.findById(actor)).willReturn(Optional.of(administrator));
         given(users.findById(ID)).willReturn(Optional.of(user()));
-        mvc.perform(get("/admin/users/" + ID).with(jwt().authorities(createAuthorityList("ROLE_ADMIN"))))
+
+        mvc.perform(get("/admin/users/" + ID).with(jwt()
+                        .jwt(token -> token.subject(actor.toString()))
+                        .authorities(createAuthorityList("ROLE_ADMIN"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.user.id").value(ID.toString()))
-                .andExpect(jsonPath("$.data.user.role").doesNotExist());
+                .andExpect(jsonPath("$.data.user.role").value(4));
+    }
+
+    @Test
+    void roleChangeRequiresActiveAdministratorAndCurrentRole() throws Exception {
+        UUID actor = UUID.randomUUID();
+        User administrator = user();
+        administrator.setRole((short) 5);
+        User target = user();
+        given(users.findById(actor)).willReturn(Optional.of(administrator));
+        given(users.findForUpdateById(ID)).willReturn(Optional.of(target));
+
+        var request = patch("/admin/users/" + ID + "/role")
+                .with(jwt().jwt(token -> token.subject(actor.toString()))
+                        .authorities(createAuthorityList("ROLE_ADMIN")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role\":3,\"expectedRole\":4}");
+
+        mvc.perform(request)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.role").value(3));
+        mvc.perform(request)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("USER_ROLE_CONFLICT"));
+
+        administrator.setActivated(false);
+        mvc.perform(request)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("USER_ADMIN_REQUIRED"));
     }
 
     @Test
