@@ -30,6 +30,8 @@ import java.util.UUID;
 @Slf4j
 public class UserManagementServiceImpl implements UserManagementService {
 
+    private static final short ADMIN_ROLE = 5;
+
     private final UserRepository userRepository;
 
     @Override
@@ -43,7 +45,7 @@ public class UserManagementServiceImpl implements UserManagementService {
         Pageable pageable = PageRequest.of(
                 page,
                 size,
-                Sort.by(Sort.Direction.ASC, "createdAt")
+                Sort.by(Sort.Direction.DESC, "createdAt", "id")
         );
 
         Specification<@NonNull User> specification = Specification
@@ -53,14 +55,7 @@ public class UserManagementServiceImpl implements UserManagementService {
 
         Page<@NonNull UserDTO> userPage = userRepository
                 .findAll(specification, pageable)
-                .map(user -> new UserDTO(
-                        user.getId(),
-                        user.getUsername(),
-                        user.getEmail(),
-                        user.isActivated(),
-                        user.getCreatedAt(),
-                        user.getUpdatedAt()
-                ));
+                .map(this::toDto);
 
         log.atDebug()
                 .addKeyValue("event", "users.list.completed")
@@ -88,14 +83,19 @@ public class UserManagementServiceImpl implements UserManagementService {
 
         log.debug("User lookup completed");
 
-        return new UserResponse(new UserDTO(
+        return new UserResponse(toDto(user));
+    }
+
+    private UserDTO toDto(User user) {
+        return new UserDTO(
                 user.getId(),
                 user.getUsername(),
                 user.getEmail(),
                 user.isActivated(),
                 user.getCreatedAt(),
-                user.getUpdatedAt()
-        ));
+                user.getUpdatedAt(),
+                user.getRole()
+        );
     }
 
     @Override
@@ -130,7 +130,8 @@ public class UserManagementServiceImpl implements UserManagementService {
     @Override
     @Transactional
     public void updateUserActivation(UUID uuid, boolean newActivationStatus) {
-        User user = findUserOrThrow(uuid);
+        User user = userRepository.findForUpdateById(uuid)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         validateActivationStatus(user.isActivated(), newActivationStatus);
 
@@ -141,5 +142,45 @@ public class UserManagementServiceImpl implements UserManagementService {
         log.atInfo()
                 .addKeyValue("event", "users.activation.updated")
                 .log("User activation updated");
+    }
+
+    @Override
+    public void requireActiveAdministrator(UUID actor) {
+        boolean activeAdministrator = userRepository.findById(actor)
+                .filter(User::isActivated)
+                .filter(user -> user.getRole() == ADMIN_ROLE)
+                .isPresent();
+
+        if (!activeAdministrator) {
+            throw new BusinessException(ErrorCode.USER_ADMIN_REQUIRED);
+        }
+    }
+
+    @Override
+    @Transactional
+    public UserResponse updateRole(UUID actor, UUID id, short role, short expectedRole) {
+        requireActiveAdministrator(actor);
+
+        User user = userRepository.findForUpdateById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+
+        if (user.getRole() == ADMIN_ROLE || role < 1 || role >= ADMIN_ROLE) {
+            throw new BusinessException(ErrorCode.USER_ROLE_PROTECTED);
+        }
+
+        if (user.getRole() != expectedRole) {
+            throw new BusinessException(ErrorCode.USER_ROLE_CONFLICT);
+        }
+
+        if (user.getRole() != role) {
+            user.setRole(role);
+            userRepository.flush();
+
+            log.atInfo()
+                    .addKeyValue("event", "users.role.updated")
+                    .log("User role updated");
+        }
+
+        return new UserResponse(toDto(user));
     }
 }

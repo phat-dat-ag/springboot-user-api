@@ -111,7 +111,8 @@ class InternalJwtAuthenticationTest {
                                 "test@example.invalid",
                                 true,
                                 null,
-                                null
+                                null,
+                                (short) 4
                         )
                 )
         );

@@ -59,6 +59,7 @@ public class AuthServiceImpl implements AuthService {
                 passwordEncoder.encode(registerAccountRequest.password());
 
         User user = new User(username, email, passwordHash);
+        user.setActivated(!Boolean.TRUE.equals(registerAccountRequest.staffApplication()));
 
         User savedUser = userRepository.save(user);
 
@@ -124,6 +125,10 @@ public class AuthServiceImpl implements AuthService {
     public RefreshTokenResponse refreshToken(RefreshTokenRequest refreshTokenRequest) {
         RefreshToken oldRefreshToken =
                 refreshTokenService.findRefreshTokenByRawToken(refreshTokenRequest.refreshToken());
+
+        if (!oldRefreshToken.getUser().isActivated()) {
+            throw new BusinessException(ErrorCode.USER_ACCOUNT_NOT_ACTIVATED);
+        }
 
         String newRawRefreshToken = refreshTokenService.refreshToken(oldRefreshToken);
 

@@ -28,6 +28,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -79,6 +80,23 @@ public class AuthServiceImplTest {
         assertEquals(validRequest.email(), response.email());
 
         assertTrue(response.isActivated());
+    }
+
+    @Test
+    void staffRegistrationCreatesInactiveBasicUser() {
+        var request = new RegisterAccountRequest(
+                "synthetic-staff", "staff@example.invalid", "Synthetic-password", true
+        );
+        when(passwordEncoder.encode(request.password())).thenReturn(PASSWORD_HASH);
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User registered = invocation.getArgument(0);
+            assertEquals((short) 1, registered.getRole());
+            assertFalse(registered.isActivated());
+
+            return registered;
+        });
+
+        assertFalse(authService.registerAccount(request).isActivated());
     }
 
     @Test
@@ -358,6 +376,23 @@ public class AuthServiceImplTest {
         verify(refreshTokenService).findRefreshTokenByRawToken(validRequest.refreshToken());
         verify(refreshTokenService).refreshToken(oldRefreshToken);
         verify(jwtTokenService).generateAccessToken(oldRefreshToken.getUser());
+    }
+
+    @Test
+    void refreshRejectsInactiveAccountBeforeRotation() {
+        RefreshTokenRequest request = RefreshTokenRequestFactory.createValid();
+        RefreshToken token = RefreshTokenFactory.createValid();
+        token.getUser().setActivated(false);
+        when(refreshTokenService.findRefreshTokenByRawToken(request.refreshToken()))
+                .thenReturn(token);
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> authService.refreshToken(request)
+        );
+
+        assertEquals(ErrorCode.USER_ACCOUNT_NOT_ACTIVATED, error.getErrorCode());
+        verify(refreshTokenService, never()).refreshToken(token);
     }
 
     @Test

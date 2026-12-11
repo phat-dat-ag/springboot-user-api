@@ -26,6 +26,9 @@ public enum ErrorCode {
 
     USER_MANAGEMENT_ACTIVATION_ACTIVATED(HttpStatus.CONFLICT, "user is activated, can not activate"),
     USER_MANAGEMENT_ACTIVATION_DEACTIVATED(HttpStatus.CONFLICT, "user is deactivated, can not deactivate"),
+    USER_ADMIN_REQUIRED(HttpStatus.FORBIDDEN, "Active administrator required"),
+    USER_ROLE_CONFLICT(HttpStatus.CONFLICT, "Account role changed"),
+    USER_ROLE_PROTECTED(HttpStatus.FORBIDDEN, "Administrator roles are managed separately"),
 
     // Server errors
     INTERNAL_SERVER_ERROR(

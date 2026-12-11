@@ -9,6 +9,7 @@ public record UserDTO(
         String email,
         boolean isActivated,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        short role
 ) {
 }
