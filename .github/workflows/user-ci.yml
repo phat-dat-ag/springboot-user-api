@@ -1,0 +1,23 @@
+name: User CI
+on:
+  pull_request:
+    branches: [develop]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: |
+          java -version
+          bash ./mvnw -version
+      - run: bash ./mvnw -B -ntp clean verify
